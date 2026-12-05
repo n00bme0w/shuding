@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "org.example.hello-workbench",
+  "name": "Hello Workbench",
+  "version": "1.0.0",
+  "description": "一个无需构建的插件示例：双语命令、面板、设置和私有存储。",
+  "main": "main.js",
+  "capabilities": ["commands", "storage", "ui", "settings"]
+}

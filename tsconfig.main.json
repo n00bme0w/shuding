@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": ["node"] },
+  "include": ["src/main", "src/preload", "src/extensions/main", "src/extensions/runtime-preload.ts", "src/db", "src/infrastructure"]
+}

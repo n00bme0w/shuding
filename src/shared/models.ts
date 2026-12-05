@@ -35,6 +35,8 @@ export type OpenedDocument = {
   id: string;
   fingerprint: string;
   name: string;
+  kind: import('./document-models').DocumentKind;
+  metadata?: import('./document-models').DocumentMetadata;
   data: ArrayBuffer;
 };
 
@@ -43,6 +45,9 @@ export type RecentDocument = {
   name: string;
   fingerprint: string;
   openedAt: string;
+  kind?: import('./document-models').DocumentKind;
+  title?: string;
+  author?: string;
   unavailable?: boolean;
 };
 
@@ -84,6 +89,11 @@ export type SaveAiSettingsInput = {
 
 export type ConversationMessageRole = 'user' | 'assistant' | 'toolResult';
 
+export type ConversationImage = {
+  data: string;
+  mimeType: string;
+};
+
 export type ConversationMessage = {
   id: string;
   role: ConversationMessageRole;
@@ -91,6 +101,7 @@ export type ConversationMessage = {
   createdAt: string;
   toolName?: string;
   interrupted?: boolean;
+  images?: ConversationImage[];
 };
 
 export type PendingNoteProposal = {
@@ -161,8 +172,26 @@ export type ConversationSnapshot = {
   context: ConversationContext;
   messages: ConversationMessage[];
   contextAnchors: ConversationAnchor[];
+  agentTasks: AgentTask[];
   activeContextAnchorId?: string;
   pendingProposal: PendingNoteProposal | null;
+};
+
+export type AgentTaskIntent = 'ask_book' | 'implement';
+export type AgentTaskStatus = 'running' | 'awaiting_user' | 'completed' | 'failed' | 'cancelled';
+
+export type AgentTask = {
+  taskId: string;
+  userMessageId: string;
+  intent: AgentTaskIntent;
+  sourceBook: string;
+  targetBook?: string;
+  goal: string;
+  status: AgentTaskStatus;
+  details: string;
+  workspacePath?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ConversationStatus = 'running' | 'idle';
@@ -182,10 +211,14 @@ export type ConversationEvent =
   | { type: 'status'; conversationId: string; status: 'running' | 'idle' }
   | { type: 'assistant_delta'; conversationId: string; delta: string }
   | { type: 'tool'; conversationId: string; toolName: string; status: 'running' | 'completed' | 'failed' }
+  | { type: 'agent_task'; conversationId: string; task: AgentTask }
+  | { type: 'codex_approval_request'; conversationId: string; task: AgentTask }
+  | { type: 'workspace_request'; conversationId: string; taskId: string; goal: string }
   | { type: 'proposal'; conversationId: string; proposal: PendingNoteProposal }
   | { type: 'error'; conversationId: string; message: string }
   | { type: 'index_consent'; conversationId: string; documentFingerprint: string; estimatedDiskBytes: number }
   | { type: 'context_anchor'; conversationId: string; anchor: ConversationAnchor }
+  | { type: 'reading_navigation'; conversationId: string; result: import('./reading-index').ReadingNavigationResult }
   | { type: 'navigate_to_page'; conversationId: string; documentFingerprint: string; page: number; reason?: string; quote?: string };
 
 export type ConfirmNoteProposalInput = {
@@ -204,10 +237,19 @@ export type ListConversationSessionsInput = {
   documentFingerprint: string;
 };
 
+export type ConversationReadingPosition = { documentFingerprint: string; pageIndex: number; mode?: 'voice-page'; view?: ReadingState };
+
 export type SendConversationInput = {
   conversationId: string;
   content: string;
   readingContext?: ConversationReadingContext;
+  readingPosition?: ConversationReadingPosition;
+  images?: ConversationImage[];
+};
+
+export type ResolveAgentTaskInput = {
+  taskId: string;
+  approved: boolean;
 };
 
 export type SaveConversationNoteInput = {
@@ -236,6 +278,8 @@ export type ReadingState = {
   currentPage: number;
   scrollTop: number;
   pageOffset?: number;
+  location?: import('./document-models').ReadingLocation;
+  pageCount?: number;
 };
 
 export type SaveReadingStateInput = {
@@ -244,6 +288,8 @@ export type SaveReadingStateInput = {
   currentPage: number;
   scrollTop: number;
   pageOffset?: number;
+  location?: import('./document-models').ReadingLocation;
+  pageCount?: number;
 };
 
 export type DocumentChunkInput = {

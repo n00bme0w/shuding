@@ -37,5 +37,20 @@ Licensed under the Apache License, Version 2.0
 
 ---
 
+Tesseract.js and tesseract.js-core
+Licensed under the Apache License, Version 2.0
+Used for local OCR. Language data is downloaded on first use from
+@tesseract.js-data/eng and @tesseract.js-data/chi_sim.
+
+---
+
 Electron, React, better-sqlite3 and other npm dependencies remain under their
 respective licenses as declared in their package metadata.
+
+---
+
+CSS Tree (css-tree)
+Copyright (C) 2016-2026 by Roman Dvornov
+Licensed under the MIT License (permission and warranty terms reproduced above).
+Uses mdn-data, dedicated to the public domain under CC0 1.0 Universal.
+Used to validate local theme CSS and resolve local theme resources.

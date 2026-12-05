@@ -6,7 +6,7 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        input: 'src/main/index.ts'
+        input: { index: 'src/main/index.ts', ocrWorker: 'src/main/ocr/worker.ts' }
       }
     }
   },
@@ -14,11 +14,13 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        input: 'src/preload/index.ts'
+        input: { index: 'src/preload/index.ts', extension: 'src/extensions/runtime-preload.ts', knowledge: 'src/preload/knowledge.ts' },
+        output: { format: 'cjs', entryFileNames: '[name].cjs' }
       }
     }
   },
   renderer: {
-    plugins: [react()]
+    plugins: [react()],
+    build: { rollupOptions: { input: { index: 'src/renderer/index.html', knowledge: 'src/renderer/knowledge.html' } } }
   }
 });

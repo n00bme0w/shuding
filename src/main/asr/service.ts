@@ -36,8 +36,10 @@ export async function startVoiceStream(nextListener: (event: VoiceEvent) => void
   listener = nextListener;
   if (!whisperProcess || whisperProcess.killed) {
     whisperProcess = spawn(binary, [model], { cwd: root, env: { ...process.env, LD_LIBRARY_PATH: root }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = whisperProcess;
     let buffer = '';
     whisperProcess.stdout.on('data', (chunk: Buffer) => {
+      if (whisperProcess !== child) return;
       buffer += chunk.toString();
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
@@ -49,7 +51,7 @@ export async function startVoiceStream(nextListener: (event: VoiceEvent) => void
       }
     });
     whisperProcess.stderr.on('data', (chunk: Buffer) => console.warn(`[whisper] ${chunk.toString().trim()}`));
-    whisperProcess.once('exit', () => { whisperProcess = null; listener = null; });
+    whisperProcess.once('exit', () => { if (whisperProcess === child) { whisperProcess = null; listener = null; } });
   }
   writeMarker(0);
 }

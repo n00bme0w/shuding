@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) | English
 
-A local-first AI PDF reader for serious book reading.
+A local-first AI PDF / EPUB reader for serious book reading.
 
 Shuding turns "select → ask → summarize → archive" into one workflow: select a passage, discuss it with an AI, then pin the resulting summary as a note back onto the original text.
 
@@ -12,6 +12,37 @@ Shuding turns "select → ask → summarize → archive" into one workflow: sele
   - PDF.js rendering with high-DPI sharpness (internal render scale follows device pixel ratio)
   - Continuous vertical scrolling with zoom (25% – 400%)
   - Windowed rendering: only pages near the viewport are rendered, keeping memory stable during long sessions
+- **Fullscreen focus mode**
+  - PDF and EPUB enter native fullscreen with a compact control bar for navigation, notes, AI and exit
+  - Restores panels, reference pages and reading position on exit; preserves a preexisting fullscreen window and follows OS fullscreen exits
+- **Resume reading positions**
+  - Restores PDF page, zoom and within-page position, and EPUB chapter/CFI bookmarks
+  - Bookmarks remain independent per book and follow the content fingerprint when files move
+- **Command palette and local plugins**
+  - `Ctrl / ⌘ + I` opens bilingual command search with aliases and fuzzy input: `settings` / 设置, `focus` / 专注
+  - Open panels and settings, preview themes, run OCR, or enter `plugins` to manage local extensions
+  - Plugins contribute commands, native panels/settings, reader observations and private storage; enable, disable, reload and open their folders from Settings
+  - The optional reading-progress plugin is disabled by default; enable it for per-unit status, a reading map and automatic completion achievements. See [the SDK guide](docs/plugins/README.md) and [runnable example](examples/plugins/hello-workbench/)
+- **Extensible themes**
+  - Paper, warm, dark, neon and aurora themes; live color/effect controls with independent per-theme settings
+  - Author local `manifest.json` / `theme.css`, add custom settings controls and local image/font assets; imports and automatic file reload
+  - Static or flowing accent colors, optional glow/glass/grid/aurora, reduced-motion support, EPUB paper/fonts and optional PDF display tones
+  - Open Settings → Appearance; the theme folder and a starter theme are one click away. See [theme authoring](docs/themes/README.md) and [the example theme](examples/themes/afterglow/manifest.json)
+- **Scanned PDF text recognition**
+  - Detects native text per page; recognizes scanned pages locally in Chinese and English, including mixed PDFs
+  - Recognized text supports selection, copy, highlights, notes and AI context; sparse native page numbers no longer suppress body OCR
+  - Prepare the whole book from the compact reader status or the bilingual command palette; pause, resume, retry failed pages and switch books while processing continues
+  - Text, OCR, keyword chunks and optional semantic vectors share versioned local content; re-recognition updates only the affected page and derived indices
+  - First use downloads language resources. Recognition runs locally without uploading page images; verify formulas and complex layouts against the original
+- **EPUB reading (initial support)**
+  - Open EPUB files with metadata and continuous reflowed reading
+  - Navigate between reading views and adjust the reading scale
+  - EPUB shares the PDF reader shell, recent documents, AI drawer and content index; retrieval uses stable spine sections. EPUB selection and highlights remain pending
+- **Shared document knowledge and retrieval**
+  - AI reads requested page ranges or sections directly, recognizing scanned pages on demand without moving the reader or waiting for a complete book index
+  - Prepared pages support keyword search immediately, including Chinese substring matching; optional local BGE-M3 vectors enable fused lexical/semantic retrieval
+  - Separate preparation and actual evidence coverage, continuation cursors for long pages, and explicit inferred or missing chapter boundaries
+  - Cross-book delegation transfers requirements, source evidence and recent context; the target agent can fetch additional evidence. See the [implementation notes](docs/plans/2026-11-27-document-knowledge-implementation.md)
 - **Precise text selection**
   - Live highlight while dragging; multi-line selections are merged per line without overlapping or broken fragments
   - Anchors are stored as page index + page-local normalized coordinates, so zoom and scroll never break them
@@ -31,12 +62,12 @@ Shuding turns "select → ask → summarize → archive" into one workflow: sele
   - AI can capture source passages as context anchors with page numbers and provenance, reuse them in follow-up replies, and restore them with the conversation; inspect them and jump to the source in the chat panel
   - Context anchors are independent of PDF highlights; permanent annotations are created only when you explicitly add a highlight, save a reference, or save a note
 - **Local-first & privacy**
-  - All data (anchors, notes, recent documents, AI settings) lives in local SQLite
+  - Core reading data (anchors, notes, recent documents, AI settings) lives in local SQLite; plugin data uses separate local namespaces
   - API keys are used only in the Electron main process, encrypted with the system keyring; the renderer never sees them
-  - The agent registers no shell/filesystem/network tools; it can only propose a note summary, and the app performs the confirmed write
+  - External Codex tasks require workspace directory selection and task approval; the local plugin API exposes no direct filesystem or command execution
 - **Drawer-first reading UI**
   - Default layout is library + wide reader; the right drawer opens on demand
-  - The panel is part of the layout: opening it squeezes the PDF reader and never covers the top toolbar
+  - Wide windows show the book beside the panel; narrow windows use a dismissible overlay. Toolbar groups reflow with the reader width.
   - Panel width is draggable (300px – 560px) for roomy reading or long conversations
   - Annotations / Note / AI are mutually exclusive drawer modes — one task at a time
   - The AI drawer lets you switch between the active conversation and the session list
@@ -46,17 +77,22 @@ Shuding turns "select → ask → summarize → archive" into one workflow: sele
 
 | Entry | Purpose |
 | --- | --- |
-| Import PDF | Opens the system file picker (via main process, so recents can be recorded) |
-| Recent documents | Up to 8 entries; reopen by internal ID |
+| Open book | Opens a PDF or EPUB file |
+| Library · Recent reading | Up to 8 visible entries; click to continue reading |
 | Top bar · Annotations | Opens the full annotation/note index drawer |
-| Top bar · Note | Note drawer for the current selection / anchor |
+| Top bar · Notes | Browse book notes, add a note to selected text, or return to its source page |
 | Top bar · AI | AI conversation drawer for the current context (with per-book history) |
-| Top bar · Settings | AI configuration (Base URL / model / API key) |
+| Top bar · Focus | Automatically enters fullscreen; the focus bar provides exit, navigation, notes and AI |
+| Scanned page · Recognize text | Recognizes the current page and makes its text selectable |
+| Library footer · Settings | Appearance/themes, AI service configuration and keyboard shortcuts |
+| Library footer · Commands | Bilingual actions; enter `plugins` to manage extensions |
 | Selection action bar | Add note · Ask AI · Copy |
 
 Keyboard:
 
-- `Escape`: closes settings modal, then drawer, then selection action bar
+- `Ctrl / ⌘ + I` or `F1`: opens the command palette
+- `Ctrl / ⌘ + Shift + Enter`: toggles fullscreen focus mode
+- `Escape`: dismisses transient settings, panels or selections; otherwise exits focus mode
 
 ## Requirements
 
@@ -81,6 +117,8 @@ npm run install:launcher
 # Then run it from any directory:
 shuding
 npm run typecheck  # TypeScript check
+# App workflows and responsive layout (use xvfb-run -a on headless Linux)
+npm run test:ui:app
 npm run build      # production build
 npm run rebuild:native  # recompile native modules for the Electron ABI
 ```
@@ -106,6 +144,7 @@ cd ../pi/packages/agent && npm run build
 ## Data & storage
 
 - Database location: `shuding.sqlite3` in the Electron `userData` directory
+- Plugin packages and private data live in `userData/extensions/installed` and `userData/extensions/data`, separately from the core database
 - Stored: anchors, notes, recent documents, AI settings (including the encrypted API key)
 - AI conversations: history is persisted in the `conversations` table, grouped per book, without automatic retention limits. Clearing idle caches never deletes history; a new topic enters history after its first question
 - After a restart, exact conversation IDs restore messages and context anchors. Deleting a discussion preserves saved annotations, and deleting a highlight preserves its AI history and source context. Input drafts are kept per discussion while switching history
@@ -126,5 +165,5 @@ cd ../pi/packages/agent && npm run build
 ## Current status
 
 - 0.1.0 prototype stage
-- Done: PDF rendering, continuous scroll, zoom, selection/anchor/notes, recent documents, Pi-powered multi-turn AI chat, per-book conversation history, session history persistence, drawer-first UI, secure credential storage
-- Not yet: local OCR for scanned PDFs, formula OCR, book-wide `search_document`, web research tool, packaging/distribution
+- Done: PDF rendering, continuous scroll, zoom, selection/anchor/notes, recent documents, Pi-powered multi-turn AI chat, per-book conversation history, session history persistence, drawer-first UI, secure credential storage, PDF/EPUB fullscreen focus, local Chinese/English OCR for scanned PDFs, independent whole-book preparation, shared PDF/EPUB sources, lexical and optional semantic retrieval, cross-book evidence reads, PDF/EPUB resume bookmarks, extensible local themes, bilingual command palette, local plugin SDK and optional reading-progress plugin
+- Not yet: dedicated formula OCR, complex scanned-layout improvements, structured algorithm/theorem extraction, web research tool, packaging/distribution

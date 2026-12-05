@@ -2,6 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './ui/App';
 import './styles.css';
+import './appearance/appearance.css';
+import { initializeAppearance } from './appearance/store';
+
+initializeAppearance();
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 root.render(

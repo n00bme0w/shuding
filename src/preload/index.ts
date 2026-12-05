@@ -1,33 +1,43 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { CommandInvocation, PluginInfo } from '../../packages/plugin-api';
+import type { ExtensionEvent, ExtensionMessage } from '../extensions/contracts';
 import type {
-  Anchor,
-  AnchorDraft,
-  AiSettings,
-  ConfirmNoteProposalInput,
+  AiSettings, Anchor,
+  AnchorDraft, BookIndexConsentInput,
+  BookIndexStatus, BookSearchInput,
+  BookSearchResult, ConfirmNoteProposalInput,
   ConversationEvent,
   ConversationSessionSummary,
-  ConversationSnapshot,
-  FinalizeEphemeralInput,
-  FinalizeEphemeralResult,
-  OpenConversationInput,
-  ListConversationSessionsInput,
-  DeleteAnchorInput,
-  Note,
-  OpenedDocument,
-  RecentDocument,
-  ReadingState,
-  ResumeConversationInput,
+  ConversationSnapshot, DeleteAnchorInput, DocumentChunkInput, FinalizeEphemeralInput,
+  FinalizeEphemeralResult, ListConversationSessionsInput, Note, OcrPage, OcrPageKey, OcrProgress, OpenConversationInput, OpenedDocument, ReaderFocusState, ReadingState, RecentDocument, RecognizePageInput, ResolveAgentTaskInput, ResumeConversationInput,
   SaveAiSettingsInput,
   SaveConversationNoteInput,
   SaveNoteInput,
   SaveReadingStateInput,
-  SendConversationInput,
-  BookSearchInput,
-  BookSearchResult,
-  DocumentChunkInput,
-  BookIndexConsentInput,
-  BookIndexStatus
+  SendConversationInput
 } from '../shared';
+import type { AppearancePreferences, AppearanceSnapshot } from '../shared/appearance';
+import type { ShudingApi } from '../shared/host-api';
+import type { KnowledgeDocument, KnowledgePage, KnowledgeStatus, KnowledgeReadInput, KnowledgeRange, KnowledgeRangeResult } from '../shared/knowledge';
+
+const knowledgeListeners = new Set<(status: KnowledgeStatus) => void>();
+const readingIndexListeners = new Set<(bookId: string) => void>();
+ipcRenderer.on('reader:indexes-changed', (_event, bookId: string) => { for (const listener of readingIndexListeners) listener(bookId); });
+ipcRenderer.on('knowledge:status', (_event, status: KnowledgeStatus) => { for (const listener of knowledgeListeners) listener(status); });
+
+const focusListeners = new Set<(state: ReaderFocusState) => void>();
+const workbenchListeners = new Set<(action: string) => void>();
+const extensionListeners = new Set<(event: ExtensionEvent) => void>();
+const extensionAttachment = Date.now().toString(36) + Math.random().toString(36);
+ipcRenderer.on('extensions:event', (_event, event: ExtensionEvent) => { for (const listener of extensionListeners) listener(event); });
+ipcRenderer.on('workbench:action', (_event, action: string) => { for (const listener of workbenchListeners) listener(action); });
+const appearanceListeners = new Set<(snapshot: AppearanceSnapshot) => void>();
+ipcRenderer.on('appearance:changed', (_event, snapshot: AppearanceSnapshot) => { for (const listener of appearanceListeners) listener(snapshot); });
+const readingErrorListeners = new Set<(error: string) => void>();
+ipcRenderer.on('reader:state-error', (_event, error: string) => { for (const listener of readingErrorListeners) listener(error); });
+const ocrListeners = new Set<(progress: OcrProgress) => void>();
+ipcRenderer.on('reader:focus-changed', (_event, state: ReaderFocusState) => { for (const listener of focusListeners) listener(state); });
+ipcRenderer.on('ocr:progress', (_event, progress: OcrProgress) => { for (const listener of ocrListeners) listener(progress); });
 
 const conversationListeners = new Set<(event: ConversationEvent) => void>();
 const voiceListeners = new Set<(event: { type: 'partial' | 'commit' | 'final'; text: string }) => void>();
@@ -48,6 +58,44 @@ ipcRenderer.on('voice:event', (_event, payload: unknown) => {
 
 contextBridge.exposeInMainWorld('shuding', {
   version: '0.1.0',
+  listReadingIndexes: (bookId: string) => ipcRenderer.invoke('reader:indexes-list', bookId),
+  removeReadingIndex: (bookId: string, id: string) => ipcRenderer.invoke('reader:indexes-remove', bookId, id),
+  subscribeReadingIndexes: (listener: (bookId: string) => void) => { readingIndexListeners.add(listener); return () => { readingIndexListeners.delete(listener); }; },
+  getKnowledgeDocument: (bookId: string) => ipcRenderer.invoke('knowledge:document', bookId) as Promise<KnowledgeDocument>,
+  getKnowledgeStatus: (bookId: string) => ipcRenderer.invoke('knowledge:status', bookId) as Promise<KnowledgeStatus>,
+  searchKnowledge: (input: BookSearchInput) => ipcRenderer.invoke('knowledge:search', input) as Promise<import('../shared/knowledge').KnowledgeSearchResult>,
+  readKnowledgePage: (input: KnowledgeReadInput) => ipcRenderer.invoke('knowledge:read', input) as Promise<KnowledgePage>,
+  readKnowledgeRange: (input: KnowledgeRange) => ipcRenderer.invoke('knowledge:range', input) as Promise<KnowledgeRangeResult>,
+  prepareBookKnowledge: (bookId: string, semantic = true) => ipcRenderer.invoke('knowledge:prepare', bookId, semantic) as Promise<KnowledgeStatus>,
+  pauseBookKnowledge: (bookId: string) => ipcRenderer.invoke('knowledge:pause', bookId) as Promise<KnowledgeStatus>,
+  cancelKnowledgeRead: (requestId: string) => ipcRenderer.invoke('knowledge:cancel-read', requestId) as Promise<void>,
+  subscribeKnowledgeStatus: (listener: (status: KnowledgeStatus) => void) => { knowledgeListeners.add(listener); return () => { knowledgeListeners.delete(listener); }; },
+  listPlugins: () => ipcRenderer.invoke('extensions:list') as Promise<PluginInfo[]>,
+  attachPlugins: () => ipcRenderer.invoke('extensions:attach', extensionAttachment) as Promise<PluginInfo[]>,
+  setPluginEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke('extensions:enable', id, enabled) as Promise<PluginInfo[]>,
+  installPlugin: () => ipcRenderer.invoke('extensions:install') as Promise<string | null>,
+  removePlugin: (id: string) => ipcRenderer.invoke('extensions:remove', id) as Promise<void>,
+  reloadPlugin: (id: string) => ipcRenderer.invoke('extensions:reload', id) as Promise<void>,
+  openPluginDirectory: (id?: string) => ipcRenderer.invoke('extensions:open-directory', id) as Promise<void>,
+  subscribeExtensions: (listener: (event: ExtensionEvent) => void) => { extensionListeners.add(listener); return () => { extensionListeners.delete(listener); }; },
+  sendExtensionMessage: (message: ExtensionMessage) => ipcRenderer.send('extensions:message', message),
+  invokeExtensionCommand: (runtimeId: string, command: string, args: unknown, context?: CommandInvocation) => ipcRenderer.invoke('extensions:invoke', runtimeId, command, args, context) as Promise<unknown>,
+  subscribeWorkbenchActions: (listener: (action: string) => void) => { workbenchListeners.add(listener); return () => { workbenchListeners.delete(listener); }; },
+  getAppearance: () => ipcRenderer.invoke('appearance:get') as Promise<AppearanceSnapshot>,
+  saveAppearance: (input: AppearancePreferences, generation?: number) => ipcRenderer.invoke('appearance:save', input, generation) as Promise<AppearanceSnapshot>,
+  refreshThemes: () => ipcRenderer.invoke('appearance:refresh') as Promise<AppearanceSnapshot>,
+  resetAppearance: () => ipcRenderer.invoke('appearance:reset') as Promise<AppearanceSnapshot>,
+  importTheme: () => ipcRenderer.invoke('appearance:import') as Promise<AppearanceSnapshot | null>,
+  createTheme: () => ipcRenderer.invoke('appearance:create') as Promise<AppearanceSnapshot>,
+  openThemeDirectory: () => ipcRenderer.invoke('appearance:open-directory') as Promise<void>,
+  subscribeAppearance: (listener: (snapshot: AppearanceSnapshot) => void) => { appearanceListeners.add(listener); return () => appearanceListeners.delete(listener); },
+  getReaderFocus: () => ipcRenderer.invoke('reader:focus-get') as Promise<ReaderFocusState>,
+  setReaderFocus: (enabled: boolean) => ipcRenderer.invoke('reader:focus-set', enabled) as Promise<ReaderFocusState>,
+  subscribeReaderFocus: (listener: (state: ReaderFocusState) => void) => { focusListeners.add(listener); return () => focusListeners.delete(listener); },
+  getOcrPage: (key: OcrPageKey) => ipcRenderer.invoke('ocr:page-get', key) as Promise<OcrPage | null>,
+  recognizePage: (input: RecognizePageInput) => ipcRenderer.invoke('ocr:recognize', input) as Promise<OcrPage>,
+  cancelOcr: (requestId?: string) => ipcRenderer.invoke('ocr:cancel', requestId) as Promise<void>,
+  subscribeOcrProgress: (listener: (progress: OcrProgress) => void) => { ocrListeners.add(listener); return () => ocrListeners.delete(listener); },
   openDocument: (path?: string) => ipcRenderer.invoke('document:open', path) as Promise<OpenedDocument | null>,
   listRecentDocuments: () => ipcRenderer.invoke('document:recent-list') as Promise<RecentDocument[]>,
   openRecentDocument: (id: string) =>
@@ -56,6 +104,8 @@ contextBridge.exposeInMainWorld('shuding', {
     ipcRenderer.invoke('reader:state-get', documentFingerprint) as Promise<ReadingState | null>,
   saveReadingState: (input: SaveReadingStateInput) =>
     ipcRenderer.invoke('reader:state-save', input) as Promise<ReadingState>,
+  stageReadingState: (input: SaveReadingStateInput) => { ipcRenderer.send('reader:state-stage', input); },
+  subscribeReadingErrors: (listener: (error: string) => void) => { readingErrorListeners.add(listener); return () => readingErrorListeners.delete(listener); },
   indexDocumentChunks: (chunks: DocumentChunkInput[]) =>
     ipcRenderer.invoke('book:index-chunks', chunks) as Promise<void>,
   searchBook: (input: BookSearchInput) =>
@@ -86,6 +136,8 @@ contextBridge.exposeInMainWorld('shuding', {
     ipcRenderer.invoke('conversation:list-by-document', input) as Promise<ConversationSessionSummary[]>,
   sendConversationMessage: (input: SendConversationInput) =>
     ipcRenderer.invoke('conversation:send', input) as Promise<void>,
+  resolveAgentTask: (input: ResolveAgentTaskInput) =>
+    ipcRenderer.invoke('conversation:resolve-agent-task', input) as Promise<void>,
   saveConversationNote: (input: SaveConversationNoteInput) =>
     ipcRenderer.invoke('conversation:save-note', input) as Promise<FinalizeEphemeralResult>,
   startVoiceStream: () => ipcRenderer.invoke('voice:start') as Promise<void>,
@@ -113,50 +165,6 @@ contextBridge.exposeInMainWorld('shuding', {
     conversationListeners.add(listener);
     return () => conversationListeners.delete(listener);
   }
-});
+} satisfies ShudingApi);
 
-export type ShudingApi = {
-  version: string;
-  openDocument(path?: string): Promise<OpenedDocument | null>;
-  listRecentDocuments(): Promise<RecentDocument[]>;
-  openRecentDocument(id: string): Promise<OpenedDocument | null>;
-  getReadingState(documentFingerprint: string): Promise<ReadingState | null>;
-  saveReadingState(input: SaveReadingStateInput): Promise<ReadingState>;
-  indexDocumentChunks(chunks: DocumentChunkInput[]): Promise<void>;
-  searchBook(input: BookSearchInput): Promise<BookSearchResult[]>;
-  setBookIndexConsent(input: BookIndexConsentInput): Promise<void>;
-  getBookIndexStatus(documentFingerprint: string): Promise<BookIndexStatus>;
-  resetBookIndexStatus(documentFingerprint: string): Promise<void>;
-  saveAnchor(anchor: AnchorDraft): Promise<Anchor>;
-  saveNote(input: SaveNoteInput): Promise<Note>;
-  deleteAnchor(input: DeleteAnchorInput): Promise<void>;
-  deleteAnchorCascade(input: DeleteAnchorInput): Promise<void>;
-  deleteNote(noteId: string): Promise<void>;
-  loadAnchors(documentId: string): Promise<Anchor[]>;
-  loadNotes(anchorIds: string[]): Promise<Note[]>;
-  getAiSettings(): Promise<AiSettings>;
-  saveAiSettings(input: SaveAiSettingsInput): Promise<AiSettings>;
-  openConversation(context: OpenConversationInput): Promise<ConversationSnapshot>;
-  resumeConversation(input: ResumeConversationInput): Promise<ConversationSnapshot>;
-  listConversationSessions(input: ListConversationSessionsInput): Promise<ConversationSessionSummary[]>;
-  sendConversationMessage(input: SendConversationInput): Promise<void>;
-  saveConversationNote(input: SaveConversationNoteInput): Promise<FinalizeEphemeralResult>;
-  startVoiceStream(): Promise<void>;
-  pushVoiceAudio(audio: ArrayBuffer): Promise<void>;
-  stopVoiceStream(): Promise<void>;
-  subscribeVoiceEvents(listener: (event: { type: 'partial' | 'commit' | 'final'; text: string }) => void): () => void;
-  abortConversation(conversationId: string): Promise<void>;
-  abandonEphemeralConversation(conversationId: string): Promise<void>;
-  confirmNoteProposal(input: ConfirmNoteProposalInput): Promise<Note>;
-  discardNoteProposal(proposalId: string): Promise<void>;
-  finalizeEphemeral(input: FinalizeEphemeralInput): Promise<FinalizeEphemeralResult>;
-  discardConversation(conversationId: string): Promise<void>;
-  deleteConversationSession(conversationId: string): Promise<void>;
-  subscribeConversationEvents(listener: (event: ConversationEvent) => void): () => void;
-};
-
-declare global {
-  interface Window {
-    shuding: ShudingApi;
-  }
-}
+export type { ShudingApi } from '../shared/host-api';

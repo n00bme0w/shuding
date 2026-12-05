@@ -1,0 +1,13 @@
+/* Controls provide their defaults. Use a fallback instead of redeclaring their variables. */
+.brand-symbol {
+  filter: drop-shadow(0 0 var(--afterglow-radius, 12px) var(--accent-live));
+}
+.recent-document.active .recent-document-name {
+  color: var(--afterglow-badge, var(--accent));
+  font-weight: var(--afterglow-weight, 500);
+  text-decoration: var(--afterglow-decoration, none);
+  text-underline-offset: .3em;
+}
+
+/* App selectors do not run inside EPUB iframes. --reader-* tokens do. */
+.conversation-tool-activity { border-color: color-mix(in srgb, var(--accent) 24%, var(--line)); }

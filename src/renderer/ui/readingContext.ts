@@ -18,6 +18,7 @@ export function extractSelectionContext(text: string, start: number, end: number
 
 export function selectionReadingContext(textLayer: Element, range: Range) {
   if (!textLayer.contains(range.startContainer) || !textLayer.contains(range.endContainer)) return undefined;
+  const separator = textLayer.getAttribute('data-ocr') === 'true' ? '' : ' ';
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.textContent) nodes.push(node as Text);
@@ -28,10 +29,10 @@ export function selectionReadingContext(textLayer: Element, range: Range) {
     if (node === range.startContainer) start = offset + range.startOffset;
     else if (start < 0 && range.comparePoint(node, node.length) >= 0) start = offset;
     if (node === range.endContainer) end = offset + range.endOffset;
-    else if (end < 0 && range.comparePoint(node, 0) > 0) end = Math.max(0, offset - 1);
-    offset += node.length + 1;
+    else if (end < 0 && range.comparePoint(node, 0) > 0) end = Math.max(0, offset - separator.length);
+    offset += node.length + separator.length;
   }
   if (start < 0) return undefined;
   if (end < 0) end = offset;
-  return extractSelectionContext(nodes.map((node) => node.data).join(' '), start, end);
+  return extractSelectionContext(nodes.map((node) => node.data).join(separator), start, end);
 }

@@ -1,69 +1,26 @@
-import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, BrowserWindow, protocol, session } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fs from 'node:fs/promises';
-import { createHash, randomUUID } from 'node:crypto';
 import {
-  createAnchor,
-  deleteAnchor,
-  deleteNote,
-  getAnchorsByDocumentId,
-  getNotesByAnchorIds,
-  getReadingState,
-  getRecentDocumentById,
-  listRecentDocuments,
-  saveAnchor,
-  saveBookIndexStatus,
-  getBookIndexStatus,
-  resetBookIndexStatus,
-  saveNote,
-  saveReadingState,
-  replaceDocumentChunks,
-  searchDocumentChunks,
   recoverInterruptedBookIndexes,
-  upsertRecentDocument
+  saveReadingState
 } from '../db/store';
+import { ExtensionManager } from '../extensions/main/manager';
+import { isWorkbench, registerIdentity, workbenchWindows } from '../infrastructure/electron/identities';
+import { resolveAppearance, type AppearanceSnapshot } from '../shared/appearance';
 import {
-  abandonEphemeralConversation,
-  abortConversation,
-  confirmNoteProposal,
-  deleteAnchorCascade,
-  deleteConversationSession,
-  deleteNoteEntry,
-  discardConversation,
-  discardNoteProposal,
-  finalizeEphemeral,
-  getSettings,
-  listConversationSessions,
-  openConversation,
-  removeConversationOwner,
   checkpointConversations,
-  resumeConversation,
-  saveSettings,
-  saveConversationNote,
-  sendConversationMessage
+  removeConversationOwner
 } from './ai/service';
-import { pushVoiceAudio, startVoiceStream, stopVoiceService, stopVoiceStream } from './asr/service';
-import type {
-  AnchorDraft,
-  ConfirmNoteProposalInput,
-  ConversationContext,
-  ConversationEvent,
-  DeleteAnchorInput,
-  FinalizeEphemeralInput,
-  ListConversationSessionsInput,
-  OpenedDocument,
-  ResumeConversationInput,
-  SaveAiSettingsInput,
-  SaveConversationNoteInput,
-  SaveNoteInput,
-  SaveReadingStateInput,
-  SendConversationInput,
-  BookSearchInput,
-  DocumentChunkInput,
-  BookIndexConsentInput
-} from '../shared';
-import { startEmbeddingService, stopEmbeddingService } from './embedding/service';
+import { createAppearanceService } from './appearance/service';
+import { stopVoiceService } from './asr/service';
+import { voiceSessions } from './asr/session';
+import { stopEmbeddingService } from './embedding/service';
+import { registerWorkbenchIpc } from './ipc/workbench';
+import { stopDocumentKnowledge } from './knowledge/service';
+import { cancelOcr, stopOcr } from './ocr/service';
+import { createReaderFocusController } from './reader/focus';
+import { createReadingStateWriter } from './reader/position';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -71,20 +28,59 @@ if (process.platform === 'linux' && !process.argv.some((argument) => argument.st
   app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
 }
 
+protocol.registerSchemesAsPrivileged([{ scheme: 'shuding-extension', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+let extensions: ExtensionManager;
+const readerFocus = new Map<number, ReturnType<typeof createReaderFocusController>>();
+let appearance: ReturnType<typeof createAppearanceService>;
+let windowBackground = '#eef1f4';
+function broadcastAppearance(snapshot: AppearanceSnapshot) {
+  const theme = snapshot.themes.find(t => t.id === snapshot.preferences.themeId) ?? snapshot.themes[0];
+  const canvas = resolveAppearance(snapshot.preferences, theme).colors.canvas;
+  // BrowserWindow requires a concrete color; CSS can use richer color functions.
+  if (/^#[a-f\d]{6}$/i.test(canvas)) windowBackground = canvas;
+  for (const win of workbenchWindows()) {
+    win.setBackgroundColor(windowBackground);
+    if (!win.webContents.isDestroyed()) win.webContents.send('appearance:changed', snapshot);
+  }
+}
+const readingWriter = createReadingStateWriter(saveReadingState, (owner, error) => {
+  const window = BrowserWindow.getAllWindows().find((item) => item.webContents.id === owner);
+  if (window && !window.webContents.isDestroyed()) window.webContents.send('reader:state-error', error.message);
+});
+
 function createWindow() {
   process.env.FONTCONFIG_FILE = path.join(process.cwd(), 'fontconfig', 'fonts.conf');
   const win = new BrowserWindow({
     width: 1440,
     height: 960,
-    backgroundColor: '#f7f3ec',
+    backgroundColor: windowBackground,
     title: '书钉',
     webPreferences: {
-      preload: path.join(__dirname, '../preload/index.mjs'),
+      preload: path.join(__dirname, '../preload/index.cjs'),
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
     }
   });
+
+  registerIdentity(win.webContents, { role: 'workbench', source: process.env.VITE_DEV_SERVER_URL ?? new URL('../renderer/index.html', import.meta.url).href });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  const owner = win.webContents.id;
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && (input.control || input.meta) && !input.alt && !input.shift && input.code === 'KeyI' && !input.isAutoRepeat) {
+      event.preventDefault(); win.webContents.send('workbench:action', 'commands.open'); return;
+    }
+    if (input.type === 'keyDown' && (input.control || input.meta) && input.alt && input.shift && input.key.toLowerCase() === 't') {
+      event.preventDefault(); void appearance.reset().catch(console.error);
+    }
+  });
+  const focus = createReaderFocusController(win, (state) => {
+    if (!win.webContents.isDestroyed()) win.webContents.send('reader:focus-changed', state);
+  });
+  readerFocus.set(owner, focus);
+  win.on('close', () => readingWriter.flush(owner));
+  win.on('closed', () => { focus.dispose(); readerFocus.delete(owner); cancelOcr(owner); voiceSessions.closeOwner(owner); if (process.platform !== 'darwin') setImmediate(() => { if (workbenchWindows().length === 0) app.quit(); }); });
 
   if (process.env.VITE_DEV_SERVER_URL) {
     void win.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -94,254 +90,22 @@ function createWindow() {
   win.webContents.once('destroyed', () => removeConversationOwner(win.webContents.id));
 }
 
-function assertTrustedSender(event: IpcMainInvokeEvent) {
-  const owner = BrowserWindow.fromWebContents(event.sender);
-  if (!owner || owner.isDestroyed()) {
-    throw new Error('Untrusted IPC sender');
-  }
-  return event.sender;
-}
-
-function eventOwner(webContents: WebContents) {
-  return {
-    webContentsId: webContents.id,
-    emit(event: ConversationEvent) {
-      if (!webContents.isDestroyed()) {
-        webContents.send('conversation:event', event);
-      }
-    }
-  };
-}
-
-async function readDocument(requestedPath: string): Promise<OpenedDocument> {
-  const data = await fs.readFile(requestedPath);
-  const fingerprint = createHash('sha256').update(data).digest('hex');
-  const document = {
-    id: randomUUID(),
-    fingerprint,
-    name: path.basename(requestedPath),
-    data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-  };
-  upsertRecentDocument({
-    path: path.resolve(requestedPath),
-    name: document.name,
-    fingerprint: document.fingerprint
-  });
-  return document;
-}
-
-ipcMain.handle('document:open', async (_event, requestedPath?: string) => {
-  let pathResult = requestedPath;
-  if (!pathResult) {
-    const owner = BrowserWindow.fromWebContents(_event.sender);
-    const selection = owner
-      ? await dialog.showOpenDialog(owner, {
-          properties: ['openFile'],
-          filters: [{ name: 'PDF', extensions: ['pdf'] }]
-        })
-      : await dialog.showOpenDialog({
-          properties: ['openFile'],
-          filters: [{ name: 'PDF', extensions: ['pdf'] }]
-        });
-    pathResult = selection.canceled ? '' : selection.filePaths[0] ?? '';
-  }
-
-  if (!pathResult) {
-    return null;
-  }
-
-  return readDocument(pathResult);
-});
-
-ipcMain.handle('document:recent-list', async () => listRecentDocuments(8));
-
-ipcMain.handle('document:recent-open', async (_event, id: string) => {
-  const recentDocument = getRecentDocumentById(id);
-  if (!recentDocument) {
-    return null;
-  }
-
-  try {
-    return await readDocument(recentDocument.path);
-  } catch (error: unknown) {
-    if (error instanceof Error && 'code' in error) {
-      return null;
-    }
-    throw error;
-  }
-});
-
-ipcMain.handle('reader:state-get', async (_event, documentFingerprint: string) => {
-  return getReadingState(documentFingerprint);
-});
-
-ipcMain.handle('reader:state-save', async (_event, input: SaveReadingStateInput) => {
-  return saveReadingState(input);
-});
-
-ipcMain.handle('book:index-chunks', async (event, chunks: DocumentChunkInput[]) => {
-  assertTrustedSender(event);
-  if (!Array.isArray(chunks) || chunks.length === 0) return;
-  const documentFingerprint = chunks[0]?.documentFingerprint;
-  if (!documentFingerprint || chunks.some((chunk) => chunk.documentFingerprint !== documentFingerprint)) {
-    throw new Error('Invalid document index payload');
-  }
-  replaceDocumentChunks(documentFingerprint, chunks);
-});
-
-ipcMain.handle('book:search', async (event, input: BookSearchInput) => {
-  assertTrustedSender(event);
-  return searchDocumentChunks(input.documentFingerprint, input.query, input.limit);
-});
-
-ipcMain.handle('book:index-consent', async (event, input: BookIndexConsentInput) => {
-  assertTrustedSender(event);
-  if (input.allowed) {
-    const available = await startEmbeddingService();
-    if (!available) throw new Error('本地语义检索服务无法启动。请先运行：python scripts/download-llama-resources.py');
-  }
-  saveBookIndexStatus(input.documentFingerprint, input.allowed ? 'building' : 'declined');
-});
-
-ipcMain.handle('book:index-status', async (event, documentFingerprint: string) => {
-  assertTrustedSender(event);
-  return getBookIndexStatus(documentFingerprint);
-});
-
-ipcMain.handle('book:index-reset', async (event, documentFingerprint: string) => {
-  assertTrustedSender(event);
-  resetBookIndexStatus(documentFingerprint);
-});
-
-ipcMain.handle('anchor:save', async (_event, draft: AnchorDraft) => {
-  const anchor = createAnchor(draft);
-  saveAnchor(anchor);
-  return anchor;
-});
-
-ipcMain.handle('anchor:list-by-document', async (_event, documentId: string) => {
-  return getAnchorsByDocumentId(documentId);
-});
-
-ipcMain.handle('anchor:delete', async (_event, input: DeleteAnchorInput) => {
-  deleteAnchor(input.anchorId);
-});
-
-ipcMain.handle('note:save', async (_event, input: SaveNoteInput) => {
-  return saveNote(input.anchorId, input.body);
-});
-
-ipcMain.handle('note:list-by-anchor-ids', async (_event, anchorIds: string[]) => {
-  return getNotesByAnchorIds(anchorIds);
-});
-
-ipcMain.handle('ai:settings-get', async (event) => {
-  assertTrustedSender(event);
-  return getSettings();
-});
-
-ipcMain.handle('ai:settings-save', async (event, input: SaveAiSettingsInput) => {
-  assertTrustedSender(event);
-  return saveSettings(input);
-});
-
-ipcMain.handle('conversation:open', async (event, context: ConversationContext) => {
-  const sender = assertTrustedSender(event);
-  return await openConversation(context, eventOwner(sender));
-});
-
-ipcMain.handle('conversation:resume', (event, input: ResumeConversationInput) => {
-  const sender = assertTrustedSender(event);
-  return resumeConversation(input, eventOwner(sender));
-});
-
-ipcMain.handle('conversation:list-by-document', async (event, input: ListConversationSessionsInput) => {
-  const sender = assertTrustedSender(event);
-  return listConversationSessions(input.documentFingerprint, sender.id);
-});
-
-ipcMain.handle('conversation:send', async (event, input: SendConversationInput) => {
-  const sender = assertTrustedSender(event);
-  await sendConversationMessage(input.conversationId, input.content, eventOwner(sender), input.readingContext);
-});
-
-ipcMain.handle('conversation:save-note', (event, input: SaveConversationNoteInput) => {
-  const sender = assertTrustedSender(event);
-  return saveConversationNote(input, sender.id);
-});
-
-ipcMain.handle('voice:start', async (event) => {
-  const sender = assertTrustedSender(event);
-  await startVoiceStream((voiceEvent) => {
-    if (!sender.isDestroyed()) sender.send('voice:event', voiceEvent);
-  });
-});
-
-ipcMain.handle('voice:chunk', async (event, audio: ArrayBuffer) => {
-  assertTrustedSender(event);
-  pushVoiceAudio(audio);
-});
-
-ipcMain.handle('voice:stop', async (event) => {
-  assertTrustedSender(event);
-  stopVoiceStream();
-});
-
-ipcMain.handle('conversation:abort', async (event, conversationId: string) => {
-  const sender = assertTrustedSender(event);
-  abortConversation(conversationId, sender.id);
-});
-
-ipcMain.handle('conversation:abandon-ephemeral', async (event, conversationId: string) => {
-  const sender = assertTrustedSender(event);
-  await abandonEphemeralConversation(conversationId, sender.id);
-});
-
-ipcMain.handle('conversation:confirm-note', async (event, input: ConfirmNoteProposalInput) => {
-  const sender = assertTrustedSender(event);
-  return confirmNoteProposal(input, sender.id);
-});
-
-ipcMain.handle('conversation:discard-note', async (event, proposalId: string) => {
-  const sender = assertTrustedSender(event);
-  discardNoteProposal(proposalId, sender.id);
-});
-
-ipcMain.handle('conversation:finalize-ephemeral', async (event, input: FinalizeEphemeralInput) => {
-  const sender = assertTrustedSender(event);
-  return await finalizeEphemeral(input, sender.id);
-});
-
-ipcMain.handle('conversation:discard', async (event, conversationId: string) => {
-  const sender = assertTrustedSender(event);
-  await discardConversation(conversationId, sender.id);
-});
-
-ipcMain.handle('note:delete', async (_event, noteId: string) => {
-  await deleteNoteEntry(noteId);
-});
-
-ipcMain.handle('conversation:delete-session', async (event, conversationId: string) => {
-  const sender = assertTrustedSender(event);
-  await deleteConversationSession(conversationId, sender.id);
-});
-
-ipcMain.handle('anchor:delete-cascade', async (event, input: DeleteAnchorInput) => {
-  const sender = assertTrustedSender(event);
-  await deleteAnchorCascade(input.anchorId, sender.id);
-});
-
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // SpeechRecognition requests microphone access from Chromium's renderer. Only
   // grant it to our own application window, never to an arbitrary web origin.
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(permission === 'media' && BrowserWindow.fromWebContents(webContents) !== null);
+    callback(permission === 'media' && isWorkbench(webContents));
   });
   recoverInterruptedBookIndexes();
+  appearance = createAppearanceService(app.getPath('userData'), broadcastAppearance);
+  broadcastAppearance(await appearance.ready);
+  extensions = new ExtensionManager(path.join(app.getPath('userData'), 'extensions'));
+  await extensions.initialize();
+  registerWorkbenchIpc({ readerFocus, readingWriter, appearance, extensions });
   createWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (workbenchWindows().length === 0) {
       createWindow();
     }
   });
@@ -353,8 +117,24 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+let quitReady = false;
+let flushingPlugins = false;
+app.on('before-quit', event => {
+  stopDocumentKnowledge();
+  if (extensions && !quitReady) {
+    event.preventDefault();
+    if (!flushingPlugins) {
+      flushingPlugins = true; extensions.closeRuntimes();
+      void extensions.flush().catch(console.error).finally(() => { quitReady = true; app.quit(); });
+    }
+    return;
+  }
+  extensions?.closeRuntimes();
+  appearance?.dispose();
+  readingWriter.flush();
   checkpointConversations();
+  voiceSessions.dispose();
   stopVoiceService();
+  stopOcr();
   void stopEmbeddingService();
 });

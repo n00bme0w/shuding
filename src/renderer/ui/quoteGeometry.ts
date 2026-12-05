@@ -68,5 +68,5 @@ export function resolveQuoteHighlight(pageFrame: HTMLElement, anchor: Conversati
   const y = Math.min(...bands.map((rect) => rect.y));
   const pageRect = { x, y, width: Math.max(...bands.map((rect) => rect.x + rect.width)) - x, height: Math.max(...bands.map((rect) => rect.y + rect.height)) - y };
   const normalize = (rect: Rect): Rect => ({ x: rect.x / bounds.width, y: rect.y / bounds.height, width: rect.width / bounds.width, height: rect.height / bounds.height });
-  return { documentId: anchor.documentFingerprint, pageIndex: anchor.pageIndex, kind: 'text', quote: anchor.quote, normalizedQuote: anchor.normalizedQuote, pageRect, normalizedRect: normalize(pageRect), normalizedRects: bands.map(normalize) };
+  return { documentId: anchor.documentFingerprint, pageIndex: anchor.pageIndex, kind: textLayer.getAttribute('data-ocr') === 'true' ? 'ocr' : 'text', quote: anchor.quote, normalizedQuote: anchor.normalizedQuote, pageRect, normalizedRect: normalize(pageRect), normalizedRects: bands.map(normalize) };
 }

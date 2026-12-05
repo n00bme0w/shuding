@@ -1,0 +1,48 @@
+.extension-settings { padding: 22px; overflow: auto; min-height: 200px; }
+.settings-tabs { overflow-x: auto; }.settings-tabs button { flex-shrink: 0; white-space: nowrap; }
+.extension-setting-field { display: flex; align-items: center; gap: 24px; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.extension-setting-field > span { display: grid; gap: 5px; min-width: 0; }.extension-setting-field strong { font-size: 12px; font-weight: 500; }.extension-setting-field small { color: var(--muted); font-size: 11px; }
+.extension-setting-field input:not([type="checkbox"]), .extension-setting-field select { width: 150px; min-width: 60px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 7px; }
+.extension-setting-field input[type="checkbox"] { accent-color: var(--accent); }
+.extension-settings-header, .extension-card-header, .extension-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.extension-settings-header h3 { margin: 0; font-size: 14px; }
+.extension-settings button, .extension-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.extension-card { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.extension-card-header > div { display: grid; gap: 5px; }
+.extension-card-header strong { font-size: 13px; font-weight: 550; }
+.extension-card small, .extension-card p, .extension-card-footer { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.extension-card-footer { margin-top: 14px; }
+.extension-card-footer > span { flex: 1; overflow-wrap: anywhere; }
+.extension-card-footer button { border: 0; background: transparent; padding: 3px; color: var(--muted); }
+.extension-capabilities { display: flex; flex-wrap: wrap; gap: 5px; }
+.extension-capabilities span { background: var(--canvas); border-radius: 4px; padding: 3px 6px; color: var(--muted); font-size: 10px; }
+.extension-card .extension-switch { width: 32px; height: 19px; border-radius: 20px; padding: 2px; background: var(--line); border: 0; justify-content: flex-start; }
+.extension-switch span { width: 15px; height: 15px; border-radius: 50%; background: var(--paper); transition: transform .16s ease; }
+.extension-switch[aria-checked="true"] { background: var(--accent); }
+.extension-switch[aria-checked="true"] span { transform: translateX(13px); }
+.extension-panel { padding: 20px; min-height: 0; overflow-y: auto; }
+.extension-text { font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.extension-text.muted { color: var(--muted); }.extension-text.accent { color: var(--accent); }.extension-text.title { font-size: 21px; font-weight: 600; }
+.extension-progress { display: grid; gap: 9px; margin: 18px 0; font-size: 12px; color: var(--muted); }
+.extension-progress progress { width: 100%; height: 5px; }
+.extension-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0; }
+.extension-actions .primary { background: var(--accent); color: var(--accent-contrast, var(--paper)); border-color: transparent; }
+.extension-grid-scroll { height: min(46dvh, 380px); overflow-y: auto; overscroll-behavior: contain; margin: 18px -2px; }
+.extension-grid { position: relative; }.extension-grid-window { position: absolute; left: 0; right: 0; display: grid; gap: 6px; }
+.extension-grid-cell { height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--muted); font-size: 10px; cursor: pointer; }
+.extension-grid-cell.read { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }.extension-grid-cell.partial { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.extension-slot-reader-footer { grid-row: 4; display: flex; align-items: center; min-width: 0; padding: 6px 18px; border-top: 1px solid var(--line); background: var(--panel); }
+.extension-slot-reader-footer .extension-item { display: flex; gap: 12px; align-items: center; }
+.extension-slot button { border: 0; background: transparent; font: inherit; color: var(--muted); cursor: pointer; padding: 0; font-size: 10px; }
+.extension-slot progress { accent-color: var(--accent); width: 76px; height: 3px; }
+.extension-slot-reader-page-corner { position: absolute; z-index: 3; top: 10px; right: 12px; pointer-events: none; }
+.extension-slot-reader-page-corner .extension-item { padding: 3px 6px; background: var(--paper); color: var(--accent); border-radius: 5px; box-shadow: 0 1px 5px color-mix(in srgb, var(--shadow-color) 12%, transparent); font-size: 10px; }
+.extension-slot-library-book-meta { display: block; margin-top: 5px; color: var(--accent); font-size: 10px; }
+.extension-slot-library-book-meta .extension-item { display: flex; gap: 8px; align-items: center; }
+.extension-slot-library-book-meta progress { flex: 1; max-width: 55px; }
+.extension-modal-backdrop { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--overlay-color) 22%, transparent); display: grid; place-items: center; padding: 20px; }
+.extension-modal { position: relative; width: min(440px, 100%); padding: 32px; max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.3); background: var(--panel); box-shadow: 0 22px 80px color-mix(in srgb, var(--shadow-color) 20%, transparent); }
+.extension-modal h2 { margin: 8px 0 18px; font-size: 20px; }.extension-modal-close { position: absolute; right: 12px; top: 12px; padding: 7px; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
+.extension-achievement { text-align: center; }.extension-achievement .extension-actions { justify-content: center; }.extension-achievement-mark { display: inline-grid; place-items: center; height: 90px; width: 90px; margin: 12px auto; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 50%; background: radial-gradient(circle, var(--accent-soft), transparent); }
+.reader:has(> .extension-slot-reader-footer) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+@media(prefers-reduced-motion: reduce) { .extension-switch span { transition: none; } }

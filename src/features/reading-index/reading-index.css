@@ -1,0 +1,19 @@
+.reading-index-panel { padding: 16px; min-width: 0; }
+.reading-index-heading { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.reading-index-list { display: grid; gap: 8px; }
+.reading-index-item { display: flex; align-items: start; border: 1px solid var(--line); border-radius: var(--radius, 10px); min-width: 0; overflow: hidden; }
+.reading-index-open { display: flex; gap: 10px; align-items: start; flex: 1; padding: 12px; min-width: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.reading-index-open > svg { flex: none; margin-top: 2px; color: var(--accent); }
+.reading-index-open > span { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.reading-index-open strong { font-size: 13px; font-weight: 550; }
+.reading-index-open small { color: var(--muted); font-size: 11px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.reading-index-delete { flex: none; border: 0; background: transparent; color: var(--muted); margin: 8px 6px 0 0; padding: 6px; border-radius: 5px; cursor: pointer; }
+.reading-index-open:hover,.reading-index-delete:hover { background: var(--panel-alt); }
+.reading-index-empty { display: grid; justify-items: center; gap: 12px; padding: 44px 0; color: var(--muted); font-size: 13px; }
+.reading-index-empty strong { font-weight: 450; }
+.reading-navigation-notice { position: absolute; z-index: 9; top: 92px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; width: max-content; max-width: calc(100% - 28px); padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius, 10px); background: var(--panel); color: var(--muted); box-shadow: 0 6px 24px color-mix(in srgb, var(--shadow-color) 12%, transparent); font-size: 12px; }
+.reading-navigation-notice button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; border-radius: 4px; }
+.reading-navigation-notice button:hover { background: var(--panel-alt); }
+.reading-navigation-notice .reading-navigation-dismiss { color: var(--muted); margin-left: auto; }
+.reading-index-panel button:focus-visible,.reading-navigation-notice button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.shell.focus-mode .reading-navigation-notice { top: 66px; }

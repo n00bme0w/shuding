@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "org.shuding.reading-progress",
+  "name": "阅读进度",
+  "version": "1.0.0",
+  "description": "自动记录逐页阅读，以阅读地图、页角标记和读完成就陪伴阅读。默认停用。",
+  "main": "main.js",
+  "capabilities": ["commands", "storage", "reader.observe", "reader.navigate", "ui", "settings"]
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "afterglow",
+  "name": "余辉",
+  "author": "Shuding contributors",
+  "description": "可调荧光、缓慢流动的背景与安静的书页",
+  "mode": "dark",
+  "styles": "theme.css",
+  "colors": {
+    "accent": "#dcff7a",
+    "accent-ink": "#253013",
+    "accent-soft": "#303e27",
+    "accent-2": "#96edce",
+    "accent-3": "#c7b0f5",
+    "canvas": "#151b18",
+    "sidebar": "#1b231e",
+    "panel": "#222c25",
+    "panel-alt": "#29352c",
+    "line": "#3c4b40",
+    "ink": "#e6eee5",
+    "muted": "#adb9ad",
+    "faint": "#809280",
+    "paper": "#202920",
+    "reader-ink": "#e1e9dc"
+  },
+  "variables": { "--reader-max-width": "920px" },
+  "effects": {
+    "surface": "neon",
+    "canvas": "aurora",
+    "accentFlow": "spectrum",
+    "motion": "system",
+    "intensity": 0.5,
+    "speed": 42
+  },
+  "controls": [
+    { "id": "glow", "label": "标志光晕", "type": "range", "variable": "--afterglow-radius", "default": 12, "min": 0, "max": 32, "step": 1, "unit": "px" },
+    { "id": "badge", "label": "书名颜色", "type": "color", "variable": "--afterglow-badge", "default": "#dcff7a" },
+    { "id": "weight", "label": "书名字重", "type": "select", "variable": "--afterglow-weight", "default": "500", "options": [{ "label": "常规", "value": "400" }, { "label": "适中", "value": "500" }, { "label": "加粗", "value": "600" }] },
+    { "id": "underline", "label": "标出当前书名", "type": "toggle", "variable": "--afterglow-decoration", "default": false, "on": "underline", "off": "none" }
+  ]
+}
